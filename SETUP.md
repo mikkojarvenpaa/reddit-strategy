@@ -12,6 +12,8 @@ Before you start, make sure you have:
 
 ## Step 1: Get Reddit API Credentials
 
+Reddit's API access rules have changed, so check Reddit's current developer terms before you create an app.
+
 1. **Go to Reddit App Preferences**
    - Visit https://www.reddit.com/prefs/apps
    - Log in with your Reddit account
@@ -23,13 +25,15 @@ Before you start, make sure you have:
      - **Name**: Reddit AI Strategy (or your choice)
      - **App type**: Select "script"
      - **Description**: Optional
-     - **Redirect URI**: `http://localhost:3001/auth/reddit/callback`
+     - **Redirect URI**: `http://localhost:3001/api/auth/reddit/callback`
    - Click "Create app"
 
 3. **Get Your Credentials**
    - Under "Personal use script", you'll see:
      - **Client ID**: First long string (under app name)
      - **Client Secret**: The "secret" field below
+
+   The app reads Reddit with the client-credentials flow, so these two values are all it needs. The redirect URI is only used by the placeholder OAuth routes under `/api/auth`.
 
 ## Step 2: Get OpenAI API Key
 
@@ -83,16 +87,17 @@ cd ..
 
    REDDIT_CLIENT_ID=your_client_id_here
    REDDIT_CLIENT_SECRET=your_client_secret_here
-   REDDIT_REDIRECT_URI=http://localhost:3001/auth/reddit/callback
+   REDDIT_REDIRECT_URI=http://localhost:3001/api/auth/reddit/callback
 
    OPENAI_API_KEY=your_openai_api_key_here
    # Optional: override the default model (gpt-4o-mini)
    # OPENAI_MODEL=gpt-4o-mini
 
-   DATABASE_URL=postgresql://user:password@localhost:5432/reddit_strategy
+   # Optional: Reddit API requests per minute (default 45)
+   # REDDIT_MAX_REQ_PER_MINUTE=45
    ```
 
-   Replace the placeholder values with your actual credentials.
+   Replace the placeholder values with your actual credentials. `.env.example` also has a `DATABASE_URL` line; the app does not use a database, so you can leave it or delete it.
 
 4. **Save the file**
 
@@ -145,7 +150,7 @@ vite v5.0.8 building for development...
 4. **Test Generator**
    - Go to the Generator tab
    - Enter a subreddit name
-   - Click "Generate Ideas"
+   - Click "Generate Post Ideas"
    - You should see AI-generated content ideas
 
 ## Troubleshooting
@@ -159,7 +164,7 @@ npx kill-port 3000
 npx kill-port 3001
 ```
 
-### Redux/Dependencies Not Found
+### Dependencies Not Found
 ```bash
 # Clear npm cache and reinstall
 rm -rf node_modules package-lock.json
@@ -194,11 +199,9 @@ If you see CORS errors in the browser console:
 
 ### TypeScript Errors
 
-```bash
-# Run type check
-npm run type-check
+There is no root `type-check` script. Run it in each package:
 
-# Or individually
+```bash
 cd backend && npm run type-check
 cd ../frontend && npm run type-check
 ```
@@ -209,10 +212,12 @@ cd ../frontend && npm run type-check
 ```bash
 npm run dev              # Start both servers
 npm run build            # Build both
-npm run lint             # Lint both
-npm run type-check       # Type check both
-npm run test             # Test both
+npm run start            # Run the built backend API (does not serve the frontend)
+npm run lint:backend     # Lint the backend
+npm run test:backend     # Run backend tests
 ```
+
+`npm run lint` and `npm run test` also call the frontend, which has no ESLint config and no `test` script yet, so they fail at the frontend step.
 
 ### Backend Only
 ```bash
@@ -230,10 +235,11 @@ npm run test             # Run tests
 cd frontend
 npm run dev              # Start dev server
 npm run build            # Build for production
-npm run preview          # Preview production build
-npm run lint             # Lint code
+npm run preview          # Serve the production build on :4173, proxying /api to :3001
 npm run type-check       # Check types
 ```
+
+The frontend has a `lint` script, but no ESLint config yet, so it fails.
 
 ## Environment Variables Explained
 
@@ -243,18 +249,18 @@ npm run type-check       # Check types
 | `NODE_ENV` | Environment mode | development |
 | `REDDIT_CLIENT_ID` | Reddit app ID | abc123xyz |
 | `REDDIT_CLIENT_SECRET` | Reddit app secret | secret456 |
-| `REDDIT_REDIRECT_URI` | OAuth callback URL | http://localhost:3001/auth/reddit/callback |
+| `REDDIT_REDIRECT_URI` | OAuth callback URL (placeholder routes only) | http://localhost:3001/api/auth/reddit/callback |
 | `OPENAI_API_KEY` | OpenAI API key | sk-proj-... |
 | `OPENAI_MODEL` | (Optional) Override default model | gpt-4o-mini |
-| `DATABASE_URL` | PostgreSQL connection | postgresql://... |
+| `REDDIT_MAX_REQ_PER_MINUTE` | (Optional) Reddit API requests per minute | 45 |
 
 ## Next Steps
 
 1. **Explore the codebase** - Check out the source files to understand the structure
 2. **Try different subreddits** - Experiment with various communities
 3. **Experiment with tones** - See how different tones affect idea generation
-4. **Customize colors** - Edit `src/App.css` and `src/index.css` to match your branding
-5. **Add database** - Set up PostgreSQL to store ideas and history
+4. **Customize colors** - Edit `frontend/src/App.css` and `frontend/src/index.css` to match your branding
+5. **Add a database** - The app keeps everything in memory today; storing ideas and history would need new code
 
 ## Getting Help
 
@@ -283,14 +289,15 @@ For deploying to production:
 
 2. **Set production environment variables** on your server
 
-3. **Start with process manager**
+3. **Start the backend with a process manager**
    ```bash
    # Using PM2
    pm2 start backend/dist/server.js --name "reddit-ai"
    ```
+   The backend serves the API only, not the frontend.
 
-4. **Serve frontend files** with a web server (Nginx, Apache) or CDN
+4. **Serve frontend files** from `frontend/dist` with a web server (Nginx, Apache) or CDN
 
-5. **Use a reverse proxy** to route requests to the backend API
+5. **Use a reverse proxy** to route `/api` requests to the backend, since the frontend calls `/api` on its own origin
 
-See `DEPLOYMENT.md` for detailed deployment instructions.
+To try the production build locally, run `npm start` from the root, then `cd frontend && npm run preview`, and open http://localhost:4173.
