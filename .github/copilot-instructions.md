@@ -15,7 +15,7 @@ Architecture overview
 Important patterns & conventions (be precise)
 - Service pattern: create a class and export a singleton instance (e.g. `export default new RedditService();`). Keep business logic in `backend/src/services` and leave HTTP handling to `backend/src/routes`.
 - Error handling: use `asyncHandler` + `AppError` and the centralized `errorHandler` middleware (`backend/src/middleware/errorHandler.ts`). API error responses follow `{ error: string, statusCode: number }`.
-- AI outputs: `backend/src/services/aiService.ts` expects the model response to embed a JSON object and uses a regex to extract it before JSON.parse. When changing output format update the parsing logic — keep responses strictly JSON for reliability.
+- AI outputs: `backend/src/services/aiService.ts` calls OpenAI in JSON mode (`response_format: { type: 'json_object' }`, in `generateJsonResponse`) and passes the reply straight to `JSON.parse`. Calls are wrapped in `withRetry` (`backend/src/utils/retry.ts`). When changing output format, update the prompt's schema and the code that reads the parsed object.
 - Reddit integration: `backend/src/services/redditService.ts` implements client-credentials auth, caches access tokens, and sets a `User-Agent`. Respect rate limits and the token caching behavior.
 - TypeScript + ESM: project uses `type: "module"` and strict TS. Backend dev uses `tsx` for fast iteration (`backend/package.json` scripts).
 
@@ -32,8 +32,10 @@ Developer workflows & commands (explicit)
 - Backend only: `npm run dev:backend` (root) or `cd backend && npm run dev`.
 - Frontend only: `npm run dev:frontend` (root) or `cd frontend && npm run dev`.
 - Build: `npm run build` (root) — builds backend and frontend.
-- Lint / type-check: `npm run lint`, `npm run type-check` (available in subpackages).
-- Tests: `npm run test` runs vitest in each package.
+- Lint: `npm run lint:backend`. The frontend has no ESLint config yet, so `npm run lint` fails at the frontend step.
+- Type-check: `cd backend && npm run type-check` or `cd frontend && npm run type-check` (no root script).
+- Tests: `npm run test:backend` runs Vitest in the backend. The frontend has no `test` script yet, so `npm run test` fails at the frontend step.
+- Production: `npm start` runs the built backend API only; it does not serve the frontend.
 
 Where to make changes (practical tips)
 - Add a new API route: create a file in `backend/src/routes`, implement route handlers that call a new or existing service, then import the route in `backend/src/server.ts`.
@@ -41,20 +43,20 @@ Where to make changes (practical tips)
 - Add frontend page: create component under `frontend/src/pages`, add route in `frontend/src/App.tsx`, and call backend through `frontend/src/services/api.ts`.
 
 Integration gotchas to watch for
-- AI parsing: `aiService` expects exact JSON in the model text — wrappers or extra commentary break parsing.
+- AI parsing: JSON mode makes the model return a JSON object, but its shape is not validated. Code reading the result should tolerate missing fields.
 - Model name defaults to `gpt-4o-mini` and can be overridden with `OPENAI_MODEL`. Changing it may require prompt/token tweaks (see `aiService.ts`).
 - Reddit auth: client-credentials flow is implemented; missing env vars lead to auth failures. Token caching lives in memory (service instance).
-- Frontend assumes `/api` base path; during local dev both servers run together. If you run frontend alone, configure a proxy or set absolute backend URL in `frontend/src/services/api.ts`.
+- Frontend assumes `/api` base path; the Vite dev server and `vite preview` proxy `/api` to `http://localhost:3001` (`frontend/vite.config.ts`). The backend must be running for API calls to work.
 
 Files you should read first
 - `backend/src/server.ts` (routing/middleware wiring)
-- `backend/src/services/aiService.ts` (prompt construction + response parsing)
+- `backend/src/services/aiService.ts` (prompt construction + JSON-mode calls)
 - `backend/src/services/redditService.ts` (Reddit API usage, token caching)
 - `backend/src/middleware/errorHandler.ts` (error patterns)
 - `frontend/src/services/api.ts` (client base path)
 - `frontend/src/pages/SearchPage.tsx` and `GeneratorPage.tsx` (how the UI calls the APIs)
 
 If you modify AI prompts or the expected JSON shape
-- Update `aiService.ts` parsing logic and add unit tests (vitest) to mock model output and assert parsing behavior.
+- Update the prompt schema and the code in `aiService.ts` that reads the parsed object, and add unit tests (vitest) that mock the OpenAI client and assert the result.
 
 If anything here is unclear or you want the instructions tuned for a different agent persona (unit tests first, more security focus, or code style enforcements), tell me which emphasis you want and I'll iterate.

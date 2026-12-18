@@ -39,9 +39,13 @@ reddit-strategy/
 │   │   │   ├── reddit.ts
 │   │   │   ├── ai.ts
 │   │   │   └── auth.ts
-│   │   ├── services/           # Business logic
+│   │   ├── services/           # Business logic and in-memory caches
 │   │   │   ├── redditService.ts
-│   │   │   └── aiService.ts
+│   │   │   ├── redditService.test.ts
+│   │   │   ├── aiService.ts
+│   │   │   └── *Cache.ts
+│   │   ├── utils/
+│   │   │   └── retry.ts
 │   │   └── middleware/         # Express middleware
 │   │       └── errorHandler.ts
 │   ├── package.json
@@ -54,15 +58,16 @@ reddit-strategy/
 │   │   ├── pages/              # Page components
 │   │   │   ├── SearchPage.tsx
 │   │   │   └── GeneratorPage.tsx
-│   │   ├── components/         # Reusable components
+│   │   ├── components/         # Reusable components (with their CSS)
 │   │   │   ├── SubredditCard.tsx
 │   │   │   ├── PostCard.tsx
-│   │   │   └── IdeaCard.tsx
+│   │   │   ├── IdeaCard.tsx
+│   │   │   ├── PostGuidelines.tsx
+│   │   │   └── CommentInsights.tsx
 │   │   ├── services/           # API client
 │   │   │   └── api.ts
-│   │   ├── store/              # State management
-│   │   │   └── index.ts
-│   │   └── styles/             # CSS files
+│   │   └── store/              # Zustand store
+│   │       └── index.ts
 │   ├── index.html
 │   ├── package.json
 │   ├── vite.config.ts
@@ -106,6 +111,7 @@ reddit-strategy/
      # Optional: lower or raise Reddit API throughput per minute (default 45)
      # REDDIT_MAX_REQ_PER_MINUTE=45
      ```
+   - `.env.example` also lists `REDDIT_REDIRECT_URI` and `DATABASE_URL`. The app does not use a database, so `DATABASE_URL` can stay as it is.
 
 4. **Start the development server**
    ```bash
@@ -119,10 +125,13 @@ reddit-strategy/
 - **Backend only**: `npm run dev:backend`
 - **Frontend only**: `npm run dev:frontend`
 - **Build**: `npm run build`
-- **Lint**: `npm run lint`
-- **Type check**: `npm run type-check`
+- **Lint**: `npm run lint:backend` (the frontend has no ESLint config yet, so `npm run lint` fails at the frontend step)
+- **Test**: `npm run test:backend` (only the backend has tests)
+- **Type check**: `cd backend && npm run type-check` or `cd frontend && npm run type-check` (there is no root `type-check` script)
 
 ## API Endpoints
+
+- `GET /health` - Backend health check
 
 ### Reddit Routes
 - `GET /api/reddit/subreddit/:name/analysis` - Get subreddit analysis and top posts
@@ -139,6 +148,17 @@ reddit-strategy/
   }
   ```
 
+- `POST /api/ai/generate-full-post` - Expand one post idea into a full draft
+  ```json
+  {
+    "subreddit": "string",
+    "idea": { "title": "string", "bullets": ["string"] },
+    "tone": "string (optional)",
+    "context": "string (optional)",
+    "instructions": "string (optional)"
+  }
+  ```
+
 - `POST /api/ai/generate-comment-ideas` - Generate comment ideas
   ```json
   {
@@ -149,12 +169,23 @@ reddit-strategy/
   }
   ```
 
+- `GET /api/ai/comment-insights/:subreddit` - Insights from comments on the subreddit's top posts
+
+### Auth Routes
+- `GET /api/auth/health` - Auth route health check
+- `GET /api/auth/reddit` - Returns a Reddit authorize URL (placeholder)
+- `GET /api/auth/reddit/callback` - OAuth callback (placeholder; does not exchange the code)
+
 ## Getting Reddit API Credentials
+
+Reddit's API access rules have changed, so check Reddit's current developer terms before you create an app.
 
 1. Go to https://www.reddit.com/prefs/apps
 2. Create a new application (choose "script")
 3. Get your Client ID and Client Secret
-4. Set redirect URI to `http://localhost:3001/auth/reddit/callback`
+4. Set redirect URI to `http://localhost:3001/api/auth/reddit/callback`
+
+The app reads Reddit with the client-credentials flow, so only the Client ID and Secret are needed. The OAuth routes under `/api/auth` are placeholders.
 
 ## Getting OpenAI API Key
 
@@ -173,25 +204,25 @@ reddit-strategy/
 
 ### Generator Mode
 1. Navigate to the **Generator** tab
-2. Select content type (Post or Comment)
-3. Enter the subreddit name
-4. Choose a tone for the content
-5. Add optional context
-6. Click "Generate Ideas" to get AI-powered suggestions
+2. Enter the subreddit name
+3. Choose a tone for the content
+4. Add optional context
+5. Click "Generate Post Ideas" to get AI-powered suggestions
+6. Click "Generate Full Post" on an idea to expand it into a draft
 7. Copy ideas directly to clipboard
 
 ## Key Features
 
 ### Subreddit Analysis
-- Top posts from the past week
+- The 20 newest posts
 - Average engagement metrics (upvotes, comments)
 - Common topics and keywords
-- Community trends
 
 ### AI Idea Generation
 - Multiple tone options (professional, casual, humorous, informative, controversial)
 - Context-aware suggestions
 - Explanations for why ideas work
+- Posting guidelines derived from the subreddit's top posts
 - Post and comment specific generation
 
 ## Error Handling
@@ -212,8 +243,10 @@ The application includes comprehensive error handling:
 ### Building for Production
 ```bash
 npm run build
-npm start  # runs backend server with built frontend
+npm start  # runs the backend API only (port 3001)
 ```
+
+`npm start` does not serve the frontend. The frontend build goes to `frontend/dist`. To try the production build locally, run `npm start` in one terminal and `cd frontend && npm run preview` in another. Vite preview serves the app on http://localhost:4173 and proxies `/api` to the backend.
 
 ## Deployment
 
@@ -222,7 +255,8 @@ To deploy this application:
 1. Build both frontend and backend
 2. Set up environment variables on your server
 3. Use a process manager (PM2, systemd, etc.) for the backend
-4. Serve the frontend static files through a web server or CDN
+4. Serve the frontend static files (`frontend/dist`) through a web server or CDN
+5. Route `/api` requests to the backend, since the frontend calls `/api` on its own origin
 
 ## Future Enhancements
 
