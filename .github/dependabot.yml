@@ -1,0 +1,12 @@
+# Dependabot: weekly dependency update PRs, with minor and patch bumps
+# grouped into one PR per ecosystem so the PR count stays low.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directories: ["/", "/backend", "/frontend"]
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
